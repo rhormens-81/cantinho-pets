@@ -1,6 +1,9 @@
 <?php
-require 'config.php';
+require_once 'config.php';
 $pdo = getConnection();
+
+// Versionamento Semântico do Sistema (MAJOR.MINOR.PATCH)
+define('APP_VERSION', '1.0.0');
 
 // Filtros de Mês e Ano
 $selected_month = $_GET['month'] ?? date('Y-m');
@@ -29,7 +32,7 @@ try {
     $stmt->execute([$selected_month]);
     $vendas_por_dia = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    // 2.1 NOVO: Faturamento Total por dia do mês (PAGOS + FIADOS)
+    // 2.1 Faturamento Total por dia do mês (PAGOS + FIADOS)
     $stmt = $pdo->prepare("SELECT DATE(data_venda) as dia, SUM(valor) as total FROM vendas WHERE DATE_FORMAT(data_venda, '%Y-%m') = ? GROUP BY dia ORDER BY dia");
     $stmt->execute([$selected_month]);
     $faturamento_total_dia_raw = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -117,7 +120,7 @@ include 'header.php';
         grid-template-columns: repeat(2, 1fr); 
         gap: 20px; 
         width: 100%; 
-        margin-bottom: 40px;
+        margin-bottom: 15px;
     }
 
     /* Faz o gráfico anual ocupar a linha inteira na base, fechando o grid sem buracos */
@@ -147,6 +150,38 @@ include 'header.php';
     .chart-container p { font-size: 12px; color: #999; margin-bottom: 15px; }
     
     .canvas-wrap { position: relative; height: 290px; width: 100%; flex-grow: 1; }
+
+    /* Rodapé com Versionamento Semântico */
+    .dashboard-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 16px 20px;
+        margin-top: 10px;
+        margin-bottom: 15px;
+        background: #fff;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+        border-top: 2px solid #f0f0f0;
+        font-size: 13px;
+        color: #888;
+    }
+
+    .version-badge {
+        background-color: #fff0f5;
+        color: var(--bg-sidebar);
+        border: 1px solid #ffd6e0;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-weight: 600;
+        font-size: 12px;
+        letter-spacing: 0.4px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
 </style>
 
 <div class="dashboard-container">
@@ -208,7 +243,7 @@ include 'header.php';
     <!-- SEÇÃO 3: GRÁFICOS ENCAIXADOS EM GRID 2x2 + BASE LARGA -->
     <div class="charts-grid-balanced">
         
-        <!-- Gráfico 1: NOVO (Faturamento Total Diário: Pagos + Fiados) -->
+        <!-- Gráfico 1: Faturamento Total Diário (Pagos + Fiados) -->
         <div class="chart-container" style="border-top-color: #4caf50;">
             <h3>Movimento Total Diário (Pagos + Fiados) — <?= htmlspecialchars($month_label) ?></h3>
             <p>Soma de tudo que foi gerado por dia no mês (caixa + a receber).</p>
@@ -254,6 +289,14 @@ include 'header.php';
         </div>
 
     </div>
+
+    <!-- RODAPÉ COM VERSIONAMENTO SEMÂNTICO -->
+    <footer class="dashboard-footer">
+        <span><i class="fas fa-paw" style="color: var(--accent-color);"></i> Cantinho Pets & Home-Fabio&Gi</span>
+        <span class="version-badge" title="Versionamento Semântico (MAJOR.MINOR.PATCH)">
+            <i class="fas fa-code-branch"></i> Versão <?= htmlspecialchars(APP_VERSION) ?>
+        </span>
+    </footer>
 
 </div>
 

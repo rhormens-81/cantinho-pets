@@ -2,6 +2,52 @@
 require_once 'config.php';
 $pdo = getConnection();
 
+// Endpoint AJAX para executar git pull mediante senha
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'git_pull') {
+    header('Content-Type: application/json; charset=utf-8');
+    
+    $senha_informada = $_POST['senha_git'] ?? '';
+    $senha_correta   = '123456';
+
+    if (!hash_equals($senha_correta, $senha_informada)) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Senha incorreta. Atualização cancelada.'
+        ]);
+        exit;
+    }
+
+    if (!function_exists('shell_exec')) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'A função shell_exec() está desabilitada no php.ini do XAMPP.'
+        ]);
+        exit;
+    }
+
+    // Executa o git pull diretamente na pasta onde este arquivo está salvo
+    $dir_projeto = escapeshellarg(__DIR__);
+    $comando     = "git -C {$dir_projeto} pull 2>&1";
+    $saida       = shell_exec($comando);
+
+    if ($saida === null) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Não foi possível executar o comando git. Verifique se o Git está instalado e no PATH do Windows.'
+        ]);
+        exit;
+    }
+
+    $sucesso = (stripos($saida, 'fatal:') === false && stripos($saida, 'error:') === false);
+
+    echo json_encode([
+        'success' => $sucesso,
+        'message' => $sucesso ? 'Comando executado com sucesso!' : 'O Git retornou um aviso ou erro:',
+        'output'  => trim($saida)
+    ]);
+    exit;
+}
+
 // Captura do filtro de Mês e Ano (padrão: mês e ano atuais)
 $selected_month = isset($_GET['month']) ? str_pad((int)$_GET['month'], 2, '0', STR_PAD_LEFT) : date('m');
 $selected_year  = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
@@ -29,7 +75,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['salvar'])) {
     $dono         = mb_strtoupper(trim($_POST['dono']), 'UTF-8');
     $fator        = $_POST['fator'];
 
-    // Redireciona mantendo o mês/ano da despesa lançada ou do filtro ativo
     $redir_month = $_POST['filter_month'] ?? date('m', strtotime($data_despesa));
     $redir_year  = $_POST['filter_year'] ?? date('Y', strtotime($data_despesa));
 
@@ -89,6 +134,122 @@ include 'header.php';
         gap: 30px;
         width: 100%;
         max-width: 100%;
+    }
+
+    .title-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 15px;
+        margin-bottom: 25px;
+    }
+
+    .title-bar .page-title {
+        margin-bottom: 0;
+    }
+
+    /* Botão discreto de sincronização Git */
+    .btn-git-discrete {
+        background: transparent;
+        border: 1px solid #e0e0e0;
+        color: #999;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 13px;
+        transition: all 0.25s ease;
+    }
+
+    .btn-git-discrete:hover {
+        color: var(--accent-color);
+        border-color: var(--accent-color);
+        background: #fff;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+
+    /* Modal Git Pull */
+    .git-modal-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.45);
+        z-index: 9999;
+        align-items: center;
+        justify-content: center;
+        padding: 15px;
+    }
+
+    .git-modal-backdrop.open {
+        display: flex;
+    }
+
+    .git-modal-box {
+        background: #fff;
+        width: 100%;
+        max-width: 420px;
+        border-radius: 14px;
+        padding: 24px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+        border-top: 4px solid var(--accent-color);
+        animation: modalFadeIn 0.2s ease;
+    }
+
+    @keyframes modalFadeIn {
+        from { opacity: 0; transform: translateY(-10px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .git-modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+    }
+
+    .git-modal-header h3 {
+        font-size: 16px;
+        color: #333;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .git-modal-close {
+        background: none;
+        border: none;
+        font-size: 18px;
+        color: #999;
+        cursor: pointer;
+    }
+
+    .git-output-box {
+        display: none;
+        margin-top: 15px;
+        padding: 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-family: Consolas, monospace;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 180px;
+        overflow-y: auto;
+    }
+
+    .git-output-success {
+        background: #e8f5e9;
+        color: #1b5e20;
+        border: 1px solid #c8e6c9;
+    }
+
+    .git-output-error {
+        background: #ffebee;
+        color: #b71c1c;
+        border: 1px solid #ffcdd2;
     }
 
     .extrato-header {
@@ -179,10 +340,17 @@ include 'header.php';
 
     <!-- FORMULÁRIO DE LANÇAMENTO E EDIÇÃO -->
     <div>
-        <h1 class="page-title">
-            <i class="fas fa-file-invoice-dollar"></i> 
-            <?= $despesaEdit ? 'Editar Despesa (Home-Fabio&Gi)' : 'Lançar Despesa (Home-Fabio&Gi)' ?>
-        </h1>
+        <div class="title-bar">
+            <h1 class="page-title">
+                <i class="fas fa-file-invoice-dollar"></i> 
+                <?= $despesaEdit ? 'Editar Despesa (Home-Fabio&Gi)' : 'Lançar Despesa (Home-Fabio&Gi)' ?>
+            </h1>
+
+            <!-- Botão Discreto para Git Pull -->
+            <button type="button" class="btn-git-discrete" id="openGitModalBtn" title="Atualizar sistema (Git Pull)">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
 
         <form method="POST" class="card" style="margin-bottom: 0;">
             <input type="hidden" name="id" value="<?= $despesaEdit['id'] ?? '' ?>">
@@ -351,5 +519,93 @@ include 'header.php';
     </div>
 
 </div>
+
+<!-- MODAL DE SENHA PARA GIT PULL -->
+<div class="git-modal-backdrop" id="gitModalBackdrop">
+    <div class="git-modal-box">
+        <div class="git-modal-header">
+            <h3><i class="fab fa-git-alt" style="color: var(--accent-color);"></i> Atualizar Projeto (Git Pull)</h3>
+            <button type="button" class="git-modal-close" id="closeGitModalBtn" aria-label="Fechar">×</button>
+        </div>
+
+        <form id="gitPullForm">
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label for="senhaGitInput">Digite a senha de autorização:</label>
+                <input type="password" id="senhaGitInput" name="senha_git" class="form-control" placeholder="••••••" required autocomplete="off">
+            </div>
+
+            <button type="submit" class="btn btn-primary" id="btnExecutarGit" style="width: 100%;">
+                <i class="fas fa-cloud-download-alt"></i> Executar Atualização
+            </button>
+        </form>
+
+        <div class="git-output-box" id="gitOutputBox"></div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const openBtn    = document.getElementById('openGitModalBtn');
+    const closeBtn   = document.getElementById('closeGitModalBtn');
+    const backdrop   = document.getElementById('gitModalBackdrop');
+    const gitForm    = document.getElementById('gitPullForm');
+    const senhaInput = document.getElementById('senhaGitInput');
+    const outputBox  = document.getElementById('gitOutputBox');
+    const submitBtn  = document.getElementById('btnExecutarGit');
+
+    const abrirModal = () => {
+        backdrop.classList.add('open');
+        senhaInput.value = '';
+        outputBox.style.display = 'none';
+        outputBox.textContent = '';
+        setTimeout(() => senhaInput.focus(), 100);
+    };
+
+    const fecharModal = () => {
+        backdrop.classList.remove('open');
+    };
+
+    openBtn.addEventListener('click', abrirModal);
+    closeBtn.addEventListener('click', fecharModal);
+    backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) fecharModal();
+    });
+
+    gitForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const formData = new FormData();
+        formData.append('action', 'git_pull');
+        formData.append('senha_git', senhaInput.value);
+
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Atualizando...';
+        outputBox.style.display = 'none';
+
+        try {
+            const response = await fetch('home-despesa.php', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await response.json();
+
+            outputBox.style.display = 'block';
+            outputBox.className = 'git-output-box ' + (data.success ? 'git-output-success' : 'git-output-error');
+            outputBox.textContent = data.output ? `${data.message}\n\n${data.output}` : data.message;
+
+            if (data.success) {
+                senhaInput.value = '';
+            }
+        } catch (err) {
+            outputBox.style.display = 'block';
+            outputBox.className = 'git-output-box git-output-error';
+            outputBox.textContent = 'Erro de comunicação ao tentar executar o git pull.';
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-cloud-download-alt"></i> Executar Atualização';
+        }
+    });
+});
+</script>
 
 <?php include 'footer.php'; ?>
