@@ -25,8 +25,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         exit;
     }
 
-    // Executa o git pull diretamente na pasta onde este arquivo está salvo
-    $dir_projeto = escapeshellarg(__DIR__);
+    // Caminho fixo do projeto na máquina do cliente
+    $caminho_projeto = 'C:\xampp\htdocs\cantinho_pets';
+
+    if (!is_dir($caminho_projeto)) {
+        echo json_encode([
+            'success' => false,
+            'message' => "Diretório do projeto não encontrado: {$caminho_projeto}"
+        ]);
+        exit;
+    }
+
+    // Executa o git pull diretamente na pasta do projeto
+    $dir_projeto = escapeshellarg($caminho_projeto);
     $comando     = "git -C {$dir_projeto} pull 2>&1";
     $saida       = shell_exec($comando);
 
